@@ -739,6 +739,13 @@ static bool bare_macro_follows(TSLexer *lexer, bool initializer_possible) {
         if (statements && lexer->lookahead == ';') {
             return true;
         }
+        // On the line of the block's `}`, only the end of the block around it or the rest of an `if` or
+        // `do` follows, as in `if (x) A { f(); } else A { g(); }`.
+        if (statements && !after_block) {
+            Word word;
+            return lexer->lookahead == '}' ||
+                   (read_word(lexer, &word) && (word_is(&word, "else") || word_is(&word, "while")));
+        }
         return (statements || !initializer_possible) && after_block &&
                (lexer->lookahead == '#' || new_item_starts(lexer));
     }
@@ -822,8 +829,51 @@ static bool bare_macro_follows(TSLexer *lexer, bool initializer_possible) {
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Declarator annotations: after a declarator's name, a function's parameters or an enumerator.
 
+/// After a parameter's name and `A` (consumed) at `(`: `A(...)` annotates the parameter when an argument is
+/// no parameter declaration and the `)` around it comes before any `;` or block, as only a parameter list
+/// closes. `int CALLBACK f(int)` keeps its reading as a function `f` behind an annotation.
+static bool parameter_annotation_call_follows(TSLexer *lexer) {
+    bool non_parameter = false;
+    if (!skip_balanced_arguments(lexer, &non_parameter) || !non_parameter) {
+        return false;
+    }
+    for (unsigned budget = MAX_INVOCATION_SCAN; budget > 0; --budget) {
+        int32_t c = lexer->lookahead;
+        bool statements = false;
+        if (c == ')') {
+            return true;
+        }
+        if (lexer->eof(lexer) || c == ';' || c == '}' || c == '#') {
+            return false;
+        }
+        if (c == '(' ? !skip_parenthesized(lexer)
+                     : c == '{' ? !skip_balanced_block(lexer, &statements) : !skip_opaque_element(lexer)) {
+            return false;
+        }
+    }
+    return false;
+}
+
+/// Before a declarator, after `A` (consumed) at `(`: `A(8) name` is an annotation, since a declarator
+/// `A` with an initializer or parameters is followed by no plain name, and an argument that is no
+/// parameter declaration rules out a function `A` with an annotation after its parameters.
+static bool declarator_annotation_call_follows(TSLexer *lexer) {
+    bool non_parameter = false;
+    bool newline = false;
+    if (!skip_balanced_arguments(lexer, &non_parameter) || !non_parameter || !skip_trivia(lexer, &newline)) {
+        return false;
+    }
+    while (lexer->lookahead == '*' || lexer->lookahead == '&') {
+        advance(lexer);
+        skip_horizontal_space(lexer);
+    }
+    Word word;
+    return read_word(lexer, &word) && (!word_in(&word, KEYWORDS) || is_contextual_name(&word));
+}
+
 /// After `A` (already consumed): the next token continues the declarator, i.e. another
-/// identifier, `*` or `&`. A declarator name is never followed by these tokens.
+/// identifier, `*` or `&`. A declarator name is never followed by these tokens, but a parameter's
+/// is by an annotation call.
 static bool declarator_annotation_follows(TSLexer *lexer) {
     while (is_space(lexer->lookahead)) {
         advance(lexer);
@@ -835,7 +885,11 @@ static bool declarator_annotation_follows(TSLexer *lexer) {
     if (!read_word(lexer, &word)) {
         return false;
     }
-    return !word_in(&word, KEYWORDS) || strcmp(word.text, "operator") == 0 || is_contextual_name(&word);
+    if (!word_in(&word, KEYWORDS)) {
+        skip_horizontal_space(lexer);
+        return lexer->lookahead != '(' || !parameter_annotation_call_follows(lexer);
+    }
+    return word_is(&word, "operator") || is_contextual_name(&word);
 }
 
 /// Upper bound on annotations stacked after one function declarator's parameters.
@@ -884,8 +938,9 @@ static bool function_suffix_follows(TSLexer *lexer) {
     return false;
 }
 
-/// After an enumerator annotation call's balanced arguments: certify when further annotation
-/// calls or attributes end at `=`, `,`, `}` or a conditional directive line inside the enum.
+/// After an enumerator annotation, with its balanced arguments if it has any: certify when further
+/// annotations or attributes end at `=`, `,`, `}` or a conditional directive line inside the enum. A
+/// plain word is one only on the line of what it follows.
 static bool enumerator_annotation_tail_follows(TSLexer *lexer) {
     for (unsigned count = 0; count < MAX_FUNCTION_SUFFIX_ANNOTATIONS; count++) {
         bool newline = false;
@@ -924,11 +979,155 @@ static bool enumerator_annotation_tail_follows(TSLexer *lexer) {
             return false;
         }
         skip_horizontal_space(lexer);
-        if (lexer->lookahead != '(' || !skip_parenthesized(lexer)) {
+        if (lexer->lookahead == '(' ? !skip_parenthesized(lexer) : newline) {
             return false;
         }
     }
     return false;
+}
+
+/// From `{`, consume a block that lists enumerators, as no braced initializer of a variable of an
+/// enumeration type does: it holds a single value, so a second element, a `,` after the first or a
+/// `=` after its name proves the list, and each element starts with a name. False for anything else,
+/// such as a function body. `listed` tells whether the block proves itself; a block that holds a
+/// single name, or nothing, does not.
+static bool skip_enumerator_list(TSLexer *lexer, bool *listed) {
+    unsigned depth = 1;
+    bool element_start = true;
+    bool after_name = false;
+    advance(lexer);
+    for (unsigned budget = MAX_INVOCATION_SCAN; budget > 0; --budget) {
+        bool newline = false;
+        if (depth == 1 && (!skip_trivia(lexer, &newline))) {
+            return false;
+        }
+        if (lexer->eof(lexer)) {
+            return false;
+        }
+        int32_t c = lexer->lookahead;
+        if (depth == 1 && c == '#') {
+            skip_directive_line(lexer);
+        } else if (element_start && c != '}') {
+            Word word;
+            if (!read_word(lexer, &word) || word_in(&word, KEYWORDS)) {
+                return false;
+            }
+            element_start = false;
+            after_name = true;
+        } else if (depth == 1 && c == ',') {
+            advance(lexer);
+            *listed = true;
+            element_start = true;
+        } else if (depth == 1 && c == ';') {
+            return false;
+        } else if (depth == 1 && after_name && c == '=') {
+            advance(lexer);
+            if (lexer->lookahead == '=') {
+                return false;
+            }
+            *listed = true;
+            after_name = false;
+        } else if (c == '(' || c == '[' || c == '{') {
+            depth++;
+            advance(lexer);
+        } else if (c == ')' || c == ']' || c == '}') {
+            advance(lexer);
+            if (--depth == 0) {
+                return c == '}';
+            }
+        } else if (depth == 1 && after_name && !is_identifier_start(c)) {
+            // An operator after the first name: an expression.
+            return false;
+        } else if (!skip_opaque_element(lexer)) {
+            return false;
+        }
+    }
+    return false;
+}
+
+/// After an enum's base clause `:` (consumed) and its type: the `{` of its block.
+static bool skip_enum_base(TSLexer *lexer) {
+    for (;;) {
+        bool newline = false;
+        Word word;
+        if (!skip_trivia(lexer, &newline)) {
+            return false;
+        }
+        int32_t c = lexer->lookahead;
+        if (c == '{') {
+            return true;
+        }
+        if (c == ':' ? !skip_scope_operator(lexer)
+                     : c == '<' ? !skip_template_arguments(lexer) : !read_word(lexer, &word) || !can_name_type(&word)) {
+            return false;
+        }
+    }
+}
+
+/// After `enum` or an enum's name, and a word `A` (consumed): certify `A` as an annotation of the enum by
+/// the block after it, which must list enumerators (`skip_enumerator_list`), as `enum A b{x};` declares
+/// a variable. More annotations and a base clause may stand between.
+/// With `first`, `A` follows `enum` itself and is that word: the last plain word before the block is the
+/// enum's name then, unless `A` is declared after the block, as in `typedef enum K A { ... } K;`.
+/// Otherwise `declarator` is set where `A` annotates a declarator of the enum's type
+/// (`declarator_annotation_follows`), as in `enum K A *p;`.
+static bool enum_annotation_follows(TSLexer *lexer, const Word *first, bool *declarator) {
+    bool called = false;
+    bool named = first == NULL;
+    bool newline = false;
+    Word word;
+    for (unsigned count = 0; count < MAX_FUNCTION_SUFFIX_ANNOTATIONS; count++) {
+        if (!skip_trivia(lexer, &newline)) {
+            return false;
+        }
+        if (lexer->lookahead == '(') {
+            // Arguments follow no name, and `A(...)` before the name is certified by the name alone.
+            if (first != NULL || !skip_parenthesized(lexer)) {
+                return false;
+            }
+            called = true;
+            continue;
+        }
+        if (!is_identifier_start(lexer->lookahead)) {
+            *declarator = *declarator || (count == 0 && (lexer->lookahead == '*' || lexer->lookahead == '&'));
+            break;
+        }
+        bool plain = read_word(lexer, &word) && !word_in(&word, KEYWORDS);
+        *declarator = *declarator || (count == 0 && (plain || word_is(&word, "operator") || is_contextual_name(&word)));
+        if (!plain) {
+            return false;
+        }
+        named = true;
+    }
+    if (lexer->lookahead == ':') {
+        advance(lexer);
+        if (lexer->lookahead == ':' || !skip_enum_base(lexer)) {
+            return false;
+        }
+    }
+    bool listed = false;
+    if (!named || lexer->lookahead != '{' || !skip_enumerator_list(lexer, &listed) || (!listed && called) ||
+        !skip_trivia(lexer, &newline)) {
+        return false;
+    }
+    // A name after the block declares with the enum's type, which no initializer allows.
+    bool declares = read_word(lexer, &word) && !word_in(&word, KEYWORDS);
+    if (first != NULL && declares && strcmp(word.text, first->text) == 0) {
+        return false;
+    }
+    return listed || declares;
+}
+
+/// After `return A` or, when `called`, `return A(...)` (consumed): a plain name on the same line, which no
+/// expression has beside another. A call after a call is a juxtaposition, as in `return _T("a") _T("b");`.
+static bool return_annotation_follows(TSLexer *lexer, bool called) {
+    skip_horizontal_space(lexer);
+    Word word;
+    if (!read_word(lexer, &word) || word_in(&word, KEYWORDS) || lexer->lookahead == '"' || lexer->lookahead == '\'') {
+        return false;
+    }
+    skip_horizontal_space(lexer);
+    return !called || lexer->lookahead != '(';
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

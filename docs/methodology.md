@@ -72,6 +72,13 @@ reduced, anonymized or hand-written fixtures.
   ambiguities can exceed that and fail in upstream as well.
 - Code whose syntax only exists after macro expansion, such as a macro that
   expands to a declarator head, cannot be parsed faithfully from raw bytes.
+- Two readings can have the same tokens. `f(int a B)` may be a parameter `a`
+  with a macro after it or a parameter `B` with a macro such as `FAR` before
+  it, so the last word stays the name; only a macro with arguments, as in
+  `f(int a B(1))`, is recognized after a parameter. An enum's last word is its
+  name too, unless the name declared after the block is the first one. A block
+  with one name in it, as in `enum A b {x};`, may initialize a variable `b`, so
+  only a `,`, a `=` or a name after the block shows that it lists enumerators.
 - An irregular `#if` group, one whose branches do not each form complete
   syntax, is parsed in place through its last branch; earlier branches stay
   opaque `preproc_inactive_branch` nodes.

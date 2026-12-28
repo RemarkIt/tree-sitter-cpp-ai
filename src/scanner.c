@@ -49,6 +49,12 @@ enum TokenType {
     CLASS_KEY_MACRO,              // annotation_tail_follows
     REF_NEW,                      // scan_identifier_token
     ENUMERATOR_ANNOTATION_CALLEE, // enumerator_annotation_tail_follows
+    ENUMERATOR_ANNOTATION,        // enumerator_annotation_tail_follows
+    ENUM_LEADING_ANNOTATION,      // enum_annotation_follows
+    ENUM_NAME_ANNOTATION,         // enum_annotation_follows
+    DECLARATOR_ANNOTATION_CALLEE, // declarator_annotation_call_follows
+    PARAMETER_ANNOTATION_CALLEE,  // parameter_annotation_call_follows
+    RETURN_ANNOTATION,            // return_annotation_follows
 };
 
 /// Tokens certified from an identifier the scanner reads, by what follows it.
@@ -57,6 +63,8 @@ static const enum TokenType CERTIFIED_WORD_TOKENS[] = {
     MACRO_TYPE_CALLEE,        CLASS_ANNOTATION_CALLEE,    CLASS_LEADING_ANNOTATION,
     FUNCTION_SUFFIX_ANNOTATION, JUXTAPOSED_CALLEE,        SECTION_LABEL,
     LEADING_ANNOTATION_CALLEE, MACRO_HEADER_CALLEE,       ENUMERATOR_ANNOTATION_CALLEE,
+    ENUMERATOR_ANNOTATION,     ENUM_LEADING_ANNOTATION,   ENUM_NAME_ANNOTATION,
+    DECLARATOR_ANNOTATION_CALLEE, PARAMETER_ANNOTATION_CALLEE, RETURN_ANNOTATION,
 };
 
 /// The spec limits delimiters to 16 chars
@@ -77,10 +85,21 @@ typedef struct {
 #include "scanner/raw_strings.h"
 
 /// Certify the identifier just read, whose end is marked, as an annotation or macro token.
-static bool scan_certified_identifier(TSLexer *lexer, const bool *valid_symbols, bool newline_before) {
+static bool scan_certified_identifier(TSLexer *lexer, const Word *word, const bool *valid_symbols,
+                                      bool newline_before) {
     if (valid_symbols[FUNCTION_SUFFIX_ANNOTATION]) {
         lexer->result_symbol = FUNCTION_SUFFIX_ANNOTATION;
         return function_suffix_follows(lexer);
+    }
+    if (valid_symbols[ENUM_NAME_ANNOTATION]) {
+        // A declarator may follow `enum K` as well, and a scan cannot start again.
+        bool declarator = false;
+        lexer->result_symbol = ENUM_NAME_ANNOTATION;
+        if (enum_annotation_follows(lexer, NULL, &declarator)) {
+            return true;
+        }
+        lexer->result_symbol = DECLARATOR_ANNOTATION;
+        return declarator && valid_symbols[DECLARATOR_ANNOTATION] && !newline_before;
     }
     skip_horizontal_space(lexer);
     if (lexer->lookahead == ':' && valid_symbols[SECTION_LABEL]) {
@@ -106,6 +125,20 @@ static bool scan_certified_identifier(TSLexer *lexer, const bool *valid_symbols,
                 return true;
             }
             return false;
+        }
+        if (valid_symbols[PARAMETER_ANNOTATION_CALLEE]) {
+            lexer->result_symbol = PARAMETER_ANNOTATION_CALLEE;
+            return parameter_annotation_call_follows(lexer);
+        }
+        if (valid_symbols[RETURN_ANNOTATION]) {
+            lexer->result_symbol = RETURN_ANNOTATION;
+            return skip_parenthesized(lexer) && return_annotation_follows(lexer, true);
+        }
+        // Where a type may still follow, a call annotates the declaration.
+        if (valid_symbols[DECLARATOR_ANNOTATION_CALLEE] && !valid_symbols[LEADING_ANNOTATION_CALLEE] &&
+            !valid_symbols[EXPRESSION_START_PROBE] && !newline_before) {
+            lexer->result_symbol = DECLARATOR_ANNOTATION_CALLEE;
+            return declarator_annotation_call_follows(lexer);
         }
         if (valid_symbols[CLASS_ANNOTATION_CALLEE]) {
             lexer->result_symbol = CLASS_ANNOTATION_CALLEE;
@@ -133,6 +166,19 @@ static bool scan_certified_identifier(TSLexer *lexer, const bool *valid_symbols,
             default:
                 return false;
         }
+    }
+    if (valid_symbols[ENUMERATOR_ANNOTATION] && !valid_symbols[EXPRESSION_START_PROBE] && !newline_before) {
+        lexer->result_symbol = ENUMERATOR_ANNOTATION;
+        return enumerator_annotation_tail_follows(lexer);
+    }
+    if (valid_symbols[RETURN_ANNOTATION]) {
+        lexer->result_symbol = RETURN_ANNOTATION;
+        return return_annotation_follows(lexer, false);
+    }
+    if (valid_symbols[ENUM_LEADING_ANNOTATION]) {
+        bool declarator = false;
+        lexer->result_symbol = ENUM_LEADING_ANNOTATION;
+        return enum_annotation_follows(lexer, word, &declarator);
     }
     if (valid_symbols[MACRO_INVOCATION_CALLEE] &&
         (lexer->lookahead == '\n' || lexer->lookahead == '\r' || lexer->lookahead == '/' || lexer->lookahead == '}' ||
@@ -200,7 +246,7 @@ static bool scan_identifier_token(TSLexer *lexer, const bool *valid_symbols, boo
         lexer->result_symbol = read_word(lexer, &after) && word_is(&after, "new") ? REF_NEW : IDENTIFIER;
         return lexer->result_symbol == REF_NEW || plain;
     }
-    if (certify && scan_certified_identifier(lexer, valid_symbols, newline_before)) {
+    if (certify && scan_certified_identifier(lexer, &word, valid_symbols, newline_before)) {
         return true;
     }
     if (plain) {

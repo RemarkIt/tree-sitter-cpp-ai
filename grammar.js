@@ -250,6 +250,25 @@ module.exports = grammar(C, {
     // certified when balanced arguments and any further enumerator annotations end at `=`, `,`, `}`
     // or a conditional directive line.
     $._enumerator_annotation_callee,
+    // The same without arguments, as in `Idle A,`: on the line of the name or value it follows, so
+    // a macro that writes whole enumerators above others is never taken for one.
+    $._enumerator_annotation,
+    // After `enum`: `A` in `enum A Name {`, certified by a block that only lists enumerators, unless
+    // the name declared after the block says that `A` is the enum's own, as in
+    // `typedef enum Name A { ... } Name;`.
+    $._enum_leading_annotation,
+    // After an enum's name: `A` in `enum Name A {`, `enum Name A(...) {` or `enum Name A : T {`,
+    // certified by a block that only lists enumerators.
+    $._enum_name_annotation,
+    // Before a declarator: `A` in `struct S { ... } A(8) s;`, certified by an argument no parameter
+    // can be and the name after the arguments.
+    $._declarator_annotation_callee,
+    // After a parameter's declarator: `A` in `f(int n A(1), ...)`, certified by an argument no
+    // parameter can be and the end of the parameter list after it.
+    $._parameter_annotation_callee,
+    // After `return`: `A` in `return A f(x);` or `return A(...) x;`, certified by the plain name after
+    // it, which no expression has beside another. Two calls stay a juxtaposition.
+    $._return_annotation,
   ],
 
   extras: ($, original) => original.concat([
@@ -723,6 +742,30 @@ module.exports = grammar(C, {
     // rather than a braced initializer of an elaborated-type-specifier's plain declarator.
     _class_leading_uncertain_specifier: $ => alias($._class_leading_annotation, $.identifier),
 
+    _enum_leading_uncertain_specifier: $ => alias($._enum_leading_annotation, $.identifier),
+
+    _enum_name_uncertain_specifier: $ => seq(
+      alias($._enum_name_annotation, $.identifier),
+      optional(field('arguments', $.argument_list)),
+    ),
+
+    _return_uncertain_specifier: $ => prec.right(seq(
+      alias($._return_annotation, $.identifier),
+      optional(field('arguments', $.argument_list)),
+    )),
+
+    _parameter_uncertain_specifier: $ => seq(
+      alias($._parameter_annotation_callee, $.identifier),
+      field('arguments', $.argument_list),
+    ),
+
+    // No name in a namespace's head or before an alias's `=` stands beside another one or before
+    // arguments, so these need no certificate.
+    _head_uncertain_specifier_call: $ => seq(
+      $.identifier,
+      field('arguments', $.argument_list),
+    ),
+
     // `typedef _Return_type_success_(true) void result;`: annotations before a typedef's type.
     _type_definition_type: ($, original) => seq(
       repeat(choice(
@@ -746,7 +789,13 @@ module.exports = grammar(C, {
 
     // Certified by the scanner only where neither a type nor an expression can begin, when the
     // identifier is followed by another declarator token rather than ending the declarator.
-    _declarator_uncertain_specifier: $ => alias($._declarator_annotation, $.identifier),
+    _declarator_uncertain_specifier: $ => choice(
+      alias($._declarator_annotation, $.identifier),
+      seq(
+        alias($._declarator_annotation_callee, $.identifier),
+        field('arguments', $.argument_list),
+      ),
+    ),
 
     // The negative dynamic precedence keeps ordinary readings, e.g. the product in `a * b * c;`.
     annotated_declarator: $ => prec.dynamic(-3, prec.right(seq(
@@ -817,12 +866,21 @@ module.exports = grammar(C, {
           repeat($._enum_head_attribute),
           choice(
             seq(
-              // Unscoped `enum A b{x};` may declare a variable, so only call-shaped annotations
-              // are admitted before an unscoped enum's name.
-              repeat(alias($._uncertain_specifier_call, $.uncertain_specifier)),
+              // Unscoped `enum A b{x};` may declare a variable, so a plain word beside an unscoped
+              // enum's name is an annotation only where the scanner certifies it.
+              repeat(choice(
+                alias($._uncertain_specifier_call, $.uncertain_specifier),
+                alias($._enum_leading_uncertain_specifier, $.uncertain_specifier),
+              )),
               field('name', $._class_name),
-              optional($._enum_base_clause),
-              optional(field('body', $.enumerator_list)),
+              choice(
+                seq(optional($._enum_base_clause), optional(field('body', $.enumerator_list))),
+                seq(
+                  repeat1(alias($._enum_name_uncertain_specifier, $.uncertain_specifier)),
+                  optional($._enum_base_clause),
+                  field('body', $.enumerator_list),
+                ),
+              ),
             ),
             // An unnamed enumeration may still fix its base, as in `enum : uint32_t { A = 1 };`.
             seq(optional($._enum_base_clause), field('body', $.enumerator_list)),
@@ -832,15 +890,18 @@ module.exports = grammar(C, {
       optional($.attribute_specifier),
     )),
 
-    _enumerator_annotation: $ => seq(
-      alias($._enumerator_annotation_callee, $.identifier),
-      field('arguments', choice($.argument_list, alias($._uncertain_argument_list, $.uncertain_arguments))),
+    _enumerator_uncertain_specifier: $ => choice(
+      seq(
+        alias($._enumerator_annotation_callee, $.identifier),
+        field('arguments', choice($.argument_list, alias($._uncertain_argument_list, $.uncertain_arguments))),
+      ),
+      alias($._enumerator_annotation, $.identifier),
     ),
 
     _enumerator_attribute: $ => choice(
       $.attribute_declaration,
       $.attribute_specifier,
-      alias($._enumerator_annotation, $.uncertain_specifier),
+      alias($._enumerator_uncertain_specifier, $.uncertain_specifier),
     ),
 
     enumerator: $ => seq(
@@ -924,6 +985,7 @@ module.exports = grammar(C, {
       optional($.requires_clause),
       choice(
         $._empty_declaration,
+        alias($._annotated_type_declaration, $.declaration),
         $.alias_declaration,
         $.declaration,
         $.template_declaration,
@@ -936,6 +998,9 @@ module.exports = grammar(C, {
         alias($.operator_cast_definition, $.function_definition),
       ),
     ),
+
+    // `template <class T> A class X { ... };`: a class or enum behind annotations has no declarator.
+    _annotated_type_declaration: $ => prec(-1, seq($._declaration_specifiers, ';')),
 
     // `template class X<int>;` instantiates a class and has no declarator.
     template_instantiation: $ => prec(1, seq(
@@ -1022,9 +1087,10 @@ module.exports = grammar(C, {
     optional_parameter_declaration: $ => seq(
       $._declaration_specifiers,
       // An unnamed pointer parameter may take a default, as in `enable_if_t<B>* = nullptr`.
-      field('declarator', optional(choice(
-        $._declarator, $.abstract_reference_declarator, $.abstract_pointer_declarator,
-      ))),
+      optional(choice(
+        seq(field('declarator', $._declarator), optional($._parameter_annotations)),
+        field('declarator', choice($.abstract_reference_declarator, $.abstract_pointer_declarator)),
+      )),
       '=',
       field('default_value', choice($.expression, $.initializer_list)),
     ),
@@ -1398,8 +1464,13 @@ module.exports = grammar(C, {
     parameter_declaration: $ => seq(
       $._declaration_specifiers,
       optional(field('declarator', choice($._declarator, $._abstract_declarator_or_member_pointer))),
-      repeat($.attribute_specifier),
+      optional($._parameter_annotations),
     ),
+
+    _parameter_annotations: $ => repeat1(choice(
+      $.attribute_specifier,
+      alias($._parameter_uncertain_specifier, $.uncertain_specifier),
+    )),
 
     abstract_parenthesized_declarator: $ => prec(1, seq(
       '(',
@@ -1590,11 +1661,16 @@ module.exports = grammar(C, {
       optional('inline'),
       'namespace',
       optional($.attribute_declaration),
-      field('name', optional(
-        choice(
-          $._namespace_identifier,
-          $.nested_namespace_specifier,
-        ))),
+      repeat(alias($._head_uncertain_specifier_call, $.uncertain_specifier)),
+      optional(seq(
+        field('name', choice($._namespace_identifier, $.nested_namespace_specifier)),
+        // An attribute stands after the name, and so does the first word that is not one.
+        repeat(choice(
+          $.attribute_specifier,
+          $.uncertain_specifier,
+          alias($._head_uncertain_specifier_call, $.uncertain_specifier),
+        )),
+      )),
       field('body', $.declaration_list),
     ),
 
@@ -1649,7 +1725,11 @@ module.exports = grammar(C, {
     alias_declaration: $ => seq(
       'using',
       field('name', $._type_identifier),
-      repeat($.attribute_declaration),
+      repeat(choice(
+        $.attribute_declaration,
+        $.uncertain_specifier,
+        alias($._head_uncertain_specifier_call, $.uncertain_specifier),
+      )),
       '=',
       field('type', $.type_descriptor),
       ';',
@@ -1813,6 +1893,7 @@ module.exports = grammar(C, {
       choice(
         original,
         seq('return', $.initializer_list, ';'),
+        seq('return', alias($._return_uncertain_specifier, $.uncertain_specifier), $.expression, ';'),
       ),
     ),
 

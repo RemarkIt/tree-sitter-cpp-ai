@@ -32,6 +32,13 @@ recovered region (`uncertain_*`, `macro_*`, `preproc_inline_conditional`) so
 consumers can tell certified syntax from recovery. See the
 [methodology](docs/methodology.md).
 
+Release 0.1.3 adds macros in these places: around the name of an enum or
+namespace, after an enumerator, before the `=` of an alias, after a parameter
+(with arguments), between a struct's body and the name it defines, between
+template parameters and a class, before the block of an `if` or `else`, and
+after `return`. One such macro, as in `typedef enum Kind BASE { A = 1 } Kind;`,
+could make everything after it in a header unreadable.
+
 ## Results
 
 Measured once, for release 0.1.0, on a fresh sample whose file selection was

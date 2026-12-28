@@ -775,6 +775,10 @@
         {
           "type": "attribute_declaration",
           "named": true
+        },
+        {
+          "type": "uncertain_specifier",
+          "named": true
         }
       ]
     }
@@ -2379,7 +2383,7 @@
     "fields": {
       "declarator": {
         "multiple": true,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "_declarator",
@@ -4963,11 +4967,19 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
           "type": "attribute_declaration",
+          "named": true
+        },
+        {
+          "type": "attribute_specifier",
+          "named": true
+        },
+        {
+          "type": "uncertain_specifier",
           "named": true
         }
       ]
@@ -6987,7 +6999,7 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
@@ -7000,6 +7012,10 @@
         },
         {
           "type": "initializer_list",
+          "named": true
+        },
+        {
+          "type": "uncertain_specifier",
           "named": true
         }
       ]

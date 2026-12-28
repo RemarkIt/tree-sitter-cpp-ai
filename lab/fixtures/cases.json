@@ -826,6 +826,65 @@
           "source": "int read_selected() { return selected; }"
         }
       ]
+    },
+    {
+      "id": "macro-places", "family": "annotation", "required": true, "file": "macro_places.cpp", "headers": ["macro_places.h"],
+      "raw_nodes": [
+        {"kind": "enum_specifier", "source": "enum KeyKind ENUM_BASE {\n  KeyNone = 0,\n  KeyPublic,\n  KeyPrivate\n}", "fields": {"name": "KeyKind"}},
+        {"kind": "enum_specifier", "source": "enum OneKind ENUM_BASE { OnlyOne }", "fields": {"name": "OneKind"}},
+        {"kind": "enum_specifier", "source": "enum ENUM_API Color { Red, Green }", "fields": {"name": "Color"}},
+        {"kind": "enum_specifier", "source": "enum Shape ENUM_BASE_OF(unsigned char) { Round, Square NEWER, Oval NEWER = 7 }", "fields": {"name": "Shape"}},
+        {"kind": "enumerator", "source": "Oval NEWER = 7", "fields": {"name": "Oval", "value": "7"}},
+        {"kind": "namespace_definition", "source": "namespace outer SPACE_API {\nint first(int value) { return value; }\n}", "fields": {"name": "outer"}},
+        {"kind": "namespace_definition", "source": "namespace std_like VISIBLE(default) {\nint second(int value) { return value; }\n}", "fields": {"name": "std_like"}},
+        {"kind": "namespace_definition", "source": "inline namespace v2 SPACE_API {\nint third(int value) { return value; }\n}", "fields": {"name": "v2"}},
+        {"kind": "alias_declaration", "source": "using Number NEWER = int;", "fields": {"name": "Number", "type": "int"}},
+        {"kind": "alias_declaration", "source": "using Wide USED_SINCE(3) = long;", "fields": {"name": "Wide", "type": "long"}},
+        {"kind": "class_specifier", "source": "class Holder {\n  T held;\n}", "fields": {"name": "Holder"}},
+        {"kind": "parameter_declaration", "source": "int low CHECKED(1)", "fields": {"declarator": "low"}},
+        {"kind": "parameter_declaration", "source": "int *high CHECKED(2)", "fields": {"declarator": "*high"}},
+        {"kind": "return_statement", "source": "return TAIL_CALL outer::first(value);"},
+        {"kind": "return_statement", "source": "return CHECKED(2) value;"},
+        {"kind": "parameter_declaration", "source": "int *top CHECKED(3)", "fields": {"declarator": "*top"}}
+      ],
+      "symbols": [
+        {"name": "size", "kind": "variable", "owner": ["Packet"], "source": "int size;"},
+        {"name": "first", "owner": ["outer"], "return_type": "int", "source": "int first(int value) { return value; }"},
+        {"name": "second", "owner": ["std_like"], "return_type": "int", "source": "int second(int value) { return value; }"},
+        {"name": "third", "owner": ["v2"], "return_type": "int", "source": "int third(int value) { return value; }"},
+        {"name": "held", "kind": "variable", "owner": ["Holder"], "source": "T held;"},
+        {"name": "ranged", "return_type": "int", "source": "int ranged(int low CHECKED(1), int *high CHECKED(2), int *top CHECKED(3), int step CHECKED(4) = 1) { return low + *high + *top + step; }"},
+        {"name": "branches", "return_type": "int", "source": "int branches(int value) {\n  if (value > 0) LIKELY {\n    value = outer::first(value);\n  } else UNLIKELY {\n    value = std_like::second(value);\n  }\n  while (value > 9) LIKELY { value = third(value) - 1; }\n  return TAIL_CALL outer::first(value);\n}"},
+        {"name": "tail", "return_type": "int", "source": "int tail(int value) { return CHECKED(2) value; }"},
+        {"name": "after", "return_type": "int", "source": "int after(KeyKind kind) { return static_cast<int>(kind); }"}
+      ]
+    },
+    {
+      "id": "macro-place-controls", "family": "declarations", "required": true, "file": "macro_place_controls.cpp", "forbid_uncertainty": true,
+      "raw_nodes": [
+        {"kind": "declaration", "source": "enum Level current { Low };"},
+        {"kind": "declaration", "source": "enum Level empty {};"},
+        {"kind": "namespace_definition", "source": "namespace plain {\nint one(int value) { return value; }\n}", "fields": {"name": "plain"}},
+        {"kind": "alias_declaration", "source": "using Alias = int;", "fields": {"name": "Alias", "type": "int"}}
+      ],
+      "symbols": [
+        {"name": "current", "kind": "variable", "source": "enum Level current { Low };"},
+        {"name": "empty", "kind": "variable", "source": "enum Level empty {};"},
+        {"name": "pointer", "kind": "variable", "source": "enum Level *pointer = nullptr;"},
+        {"name": "pick", "return_type": "enum Level", "source": "enum Level pick(int value) { return value > 1 ? High : Low; }"},
+        {"name": "next", "return_type": "enum Level", "source": "enum Level next(int value) {\n  current = High;\n  return pick(value);\n}"},
+        {"name": "level", "kind": "variable", "owner": ["Bits"], "source": "enum Level level : 2;"},
+        {"name": "x", "kind": "variable", "owner": ["Point"], "source": "int x;"},
+        {"name": "origin", "kind": "variable", "source": "struct Point { int x; } origin{1};"},
+        {"name": "y", "kind": "variable", "owner": ["Corner"], "source": "int y;"},
+        {"name": "corner", "kind": "variable", "source": "struct Corner { int y; } *corner = nullptr;"},
+        {"name": "apply", "return_type": "int", "source": "int apply(int (*handler)(int), int value(int), int limit = 3) { return handler(value(limit)); }"},
+        {"name": "one", "owner": ["plain"], "return_type": "int", "source": "int one(int value) { return value; }"},
+        {"name": "held", "kind": "variable", "owner": ["Box"], "source": "T held;"},
+        {"name": "choose", "return_type": "int", "source": "int choose(int value) {\n  if (value > 0) { value = plain::one(value); } else { value = 2; }\n  int copy{value};\n  int other{value};\n  if (value) Point{1}; else Point{2};\n  return copy * other;\n}"},
+        {"name": "copy", "kind": "variable", "owner": ["choose"], "source": "int copy{value};"},
+        {"name": "other", "kind": "variable", "owner": ["choose"], "source": "int other{value};"}
+      ]
     }
   ]
 }

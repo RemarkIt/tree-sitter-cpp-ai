@@ -6536,13 +6536,27 @@
                           {
                             "type": "REPEAT",
                             "content": {
-                              "type": "ALIAS",
-                              "content": {
-                                "type": "SYMBOL",
-                                "name": "_uncertain_specifier_call"
-                              },
-                              "named": true,
-                              "value": "uncertain_specifier"
+                              "type": "CHOICE",
+                              "members": [
+                                {
+                                  "type": "ALIAS",
+                                  "content": {
+                                    "type": "SYMBOL",
+                                    "name": "_uncertain_specifier_call"
+                                  },
+                                  "named": true,
+                                  "value": "uncertain_specifier"
+                                },
+                                {
+                                  "type": "ALIAS",
+                                  "content": {
+                                    "type": "SYMBOL",
+                                    "name": "_enum_leading_uncertain_specifier"
+                                  },
+                                  "named": true,
+                                  "value": "uncertain_specifier"
+                                }
+                              ]
                             }
                           },
                           {
@@ -6557,27 +6571,74 @@
                             "type": "CHOICE",
                             "members": [
                               {
-                                "type": "SYMBOL",
-                                "name": "_enum_base_clause"
+                                "type": "SEQ",
+                                "members": [
+                                  {
+                                    "type": "CHOICE",
+                                    "members": [
+                                      {
+                                        "type": "SYMBOL",
+                                        "name": "_enum_base_clause"
+                                      },
+                                      {
+                                        "type": "BLANK"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "CHOICE",
+                                    "members": [
+                                      {
+                                        "type": "FIELD",
+                                        "name": "body",
+                                        "content": {
+                                          "type": "SYMBOL",
+                                          "name": "enumerator_list"
+                                        }
+                                      },
+                                      {
+                                        "type": "BLANK"
+                                      }
+                                    ]
+                                  }
+                                ]
                               },
                               {
-                                "type": "BLANK"
-                              }
-                            ]
-                          },
-                          {
-                            "type": "CHOICE",
-                            "members": [
-                              {
-                                "type": "FIELD",
-                                "name": "body",
-                                "content": {
-                                  "type": "SYMBOL",
-                                  "name": "enumerator_list"
-                                }
-                              },
-                              {
-                                "type": "BLANK"
+                                "type": "SEQ",
+                                "members": [
+                                  {
+                                    "type": "REPEAT1",
+                                    "content": {
+                                      "type": "ALIAS",
+                                      "content": {
+                                        "type": "SYMBOL",
+                                        "name": "_enum_name_uncertain_specifier"
+                                      },
+                                      "named": true,
+                                      "value": "uncertain_specifier"
+                                    }
+                                  },
+                                  {
+                                    "type": "CHOICE",
+                                    "members": [
+                                      {
+                                        "type": "SYMBOL",
+                                        "name": "_enum_base_clause"
+                                      },
+                                      {
+                                        "type": "BLANK"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "FIELD",
+                                    "name": "body",
+                                    "content": {
+                                      "type": "SYMBOL",
+                                      "name": "enumerator_list"
+                                    }
+                                  }
+                                ]
                               }
                             ]
                           }
@@ -7533,11 +7594,16 @@
           ]
         },
         {
-          "type": "REPEAT",
-          "content": {
-            "type": "SYMBOL",
-            "name": "attribute_specifier"
-          }
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_parameter_annotations"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },
@@ -8282,6 +8348,32 @@
                 {
                   "type": "SYMBOL",
                   "name": "initializer_list"
+                },
+                {
+                  "type": "STRING",
+                  "value": ";"
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "return"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_return_uncertain_specifier"
+                  },
+                  "named": true,
+                  "value": "uncertain_specifier"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "expression"
                 },
                 {
                   "type": "STRING",
@@ -14498,14 +14590,153 @@
       "named": true,
       "value": "identifier"
     },
-    "_declarator_uncertain_specifier": {
+    "_enum_leading_uncertain_specifier": {
       "type": "ALIAS",
       "content": {
         "type": "SYMBOL",
-        "name": "_declarator_annotation"
+        "name": "_enum_leading_annotation"
       },
       "named": true,
       "value": "identifier"
+    },
+    "_enum_name_uncertain_specifier": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_enum_name_annotation"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "arguments",
+              "content": {
+                "type": "SYMBOL",
+                "name": "argument_list"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
+    },
+    "_return_uncertain_specifier": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_return_annotation"
+            },
+            "named": true,
+            "value": "identifier"
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "arguments",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "argument_list"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "_parameter_uncertain_specifier": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_parameter_annotation_callee"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "FIELD",
+          "name": "arguments",
+          "content": {
+            "type": "SYMBOL",
+            "name": "argument_list"
+          }
+        }
+      ]
+    },
+    "_head_uncertain_specifier_call": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "identifier"
+        },
+        {
+          "type": "FIELD",
+          "name": "arguments",
+          "content": {
+            "type": "SYMBOL",
+            "name": "argument_list"
+          }
+        }
+      ]
+    },
+    "_declarator_uncertain_specifier": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_declarator_annotation"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_declarator_annotation_callee"
+              },
+              "named": true,
+              "value": "identifier"
+            },
+            {
+              "type": "FIELD",
+              "name": "arguments",
+              "content": {
+                "type": "SYMBOL",
+                "name": "argument_list"
+              }
+            }
+          ]
+        }
+      ]
     },
     "annotated_declarator": {
       "type": "PREC_DYNAMIC",
@@ -14916,39 +15147,53 @@
         }
       ]
     },
-    "_enumerator_annotation": {
-      "type": "SEQ",
+    "_enumerator_uncertain_specifier": {
+      "type": "CHOICE",
       "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_enumerator_annotation_callee"
+              },
+              "named": true,
+              "value": "identifier"
+            },
+            {
+              "type": "FIELD",
+              "name": "arguments",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "argument_list"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_uncertain_argument_list"
+                    },
+                    "named": true,
+                    "value": "uncertain_arguments"
+                  }
+                ]
+              }
+            }
+          ]
+        },
         {
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_enumerator_annotation_callee"
+            "name": "_enumerator_annotation"
           },
           "named": true,
           "value": "identifier"
-        },
-        {
-          "type": "FIELD",
-          "name": "arguments",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "argument_list"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_uncertain_argument_list"
-                },
-                "named": true,
-                "value": "uncertain_arguments"
-              }
-            ]
-          }
         }
       ]
     },
@@ -14967,7 +15212,7 @@
           "type": "ALIAS",
           "content": {
             "type": "SYMBOL",
-            "name": "_enumerator_annotation"
+            "name": "_enumerator_uncertain_specifier"
           },
           "named": true,
           "value": "uncertain_specifier"
@@ -15295,6 +15540,15 @@
               "name": "_empty_declaration"
             },
             {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_annotated_type_declaration"
+              },
+              "named": true,
+              "value": "declaration"
+            },
+            {
               "type": "SYMBOL",
               "name": "alias_declaration"
             },
@@ -15357,6 +15611,23 @@
           ]
         }
       ]
+    },
+    "_annotated_type_declaration": {
+      "type": "PREC",
+      "value": -1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "_declaration_specifiers"
+          },
+          {
+            "type": "STRING",
+            "value": ";"
+          }
+        ]
+      }
     },
     "template_instantiation": {
       "type": "PREC",
@@ -15786,33 +16057,59 @@
           "name": "_declaration_specifiers"
         },
         {
-          "type": "FIELD",
-          "name": "declarator",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_declarator"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "abstract_reference_declarator"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "abstract_pointer_declarator"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "FIELD",
+                      "name": "declarator",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_declarator"
+                      }
+                    },
+                    {
+                      "type": "CHOICE",
+                      "members": [
+                        {
+                          "type": "SYMBOL",
+                          "name": "_parameter_annotations"
+                        },
+                        {
+                          "type": "BLANK"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "FIELD",
+                  "name": "declarator",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "abstract_reference_declarator"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "abstract_pointer_declarator"
+                      }
+                    ]
                   }
-                ]
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -17046,6 +17343,27 @@
         ]
       }
     },
+    "_parameter_annotations": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "attribute_specifier"
+          },
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_parameter_uncertain_specifier"
+            },
+            "named": true,
+            "value": "uncertain_specifier"
+          }
+        ]
+      }
+    },
     "abstract_member_pointer_declarator": {
       "type": "PREC_DYNAMIC",
       "value": 1,
@@ -17971,29 +18289,71 @@
           ]
         },
         {
-          "type": "FIELD",
-          "name": "name",
+          "type": "REPEAT",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "SYMBOL",
-                    "name": "_namespace_identifier"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "nested_namespace_specifier"
-                  }
-                ]
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_head_uncertain_specifier_call"
+            },
+            "named": true,
+            "value": "uncertain_specifier"
           }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "name",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "_namespace_identifier"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "nested_namespace_specifier"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "REPEAT",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "SYMBOL",
+                        "name": "attribute_specifier"
+                      },
+                      {
+                        "type": "SYMBOL",
+                        "name": "uncertain_specifier"
+                      },
+                      {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_head_uncertain_specifier_call"
+                        },
+                        "named": true,
+                        "value": "uncertain_specifier"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
         },
         {
           "type": "FIELD",
@@ -18298,8 +18658,26 @@
         {
           "type": "REPEAT",
           "content": {
-            "type": "SYMBOL",
-            "name": "attribute_declaration"
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "attribute_declaration"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "uncertain_specifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_head_uncertain_specifier_call"
+                },
+                "named": true,
+                "value": "uncertain_specifier"
+              }
+            ]
           }
         },
         {
@@ -23193,6 +23571,30 @@
     {
       "type": "SYMBOL",
       "name": "_enumerator_annotation_callee"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_enumerator_annotation"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_enum_leading_annotation"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_enum_name_annotation"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_declarator_annotation_callee"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_parameter_annotation_callee"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_return_annotation"
     }
   ],
   "inline": [

@@ -4,7 +4,7 @@ endif
 
 LANGUAGE_NAME := tree-sitter-cpp-ai
 HOMEPAGE_URL := https://github.com/RemarkIt/tree-sitter-cpp-ai
-VERSION := 0.1.2
+VERSION := 0.1.3
 
 # repository
 SRC_DIR := src
